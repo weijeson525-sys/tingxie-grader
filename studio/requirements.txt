@@ -1,0 +1,51 @@
+# 听写批改 Studio 版依赖（Gradio 创空间构建时安装）
+# 基线与 DSW setup.sh 一致（2026-11-14 实测组合）。
+# 国内镜像优先（与 DSW 同款）：清华源首选，阿里源与 PyPI 兜底。
+--index-url https://pypi.tuna.tsinghua.edu.cn/simple
+--extra-index-url https://mirrors.aliyun.com/pypi/simple/
+--extra-index-url https://pypi.org/simple
+
+# 推理：vLLM 只兼容特定 torch——0.32.0 对应 torch 2.13。
+# torch 不在这里钉版，复用创空间底座镜像预装的 torch；
+# 部署前必须先用 probe.py 确认底座 torch 版本，若不是 2.13.x，
+# 按探针结果调整 vllm 版本（见 ADAPTATION-PLAN.md 第 3 节）。
+vllm==0.32.0
+transformers
+accelerate
+qwen-vl-utils
+
+# 前端：钉 6.29.1——这是平台上实测跑通的版本（2026-11-15，
+# 测试创空间 modelscope.cn/studios/<your-modelscope-account>/test-xgpu-check
+# 实测运行 Gradio 6.29.1）。创建创空间时 sdk_version 也选同一版，
+# 保持 pin 与 sdk_version 一致，避免构建时 pip 重装另一版 Gradio。
+# 注意：6.32.0 是 PyPI 最新版，但未在创空间上验证过，不要直接用；
+# 若部署时创建页提供的 sdk_version 有更新的版本，可把 pin 与
+# sdk_version 一起升到该版本（见 ADAPTATION-PLAN.md 第 3 节）。
+gradio==6.29.1
+
+# HTTP 模式备用（ModelScope API Inference 兜底时用 OpenAI 兼容调用）。
+openai
+
+# 判分与导出
+openpyxl
+pypinyin
+
+# 题号锚点检测（PaddleOCR 只做检测框定位，CPU 版足够）。
+# 钉 DSW 实测组合：paddleocr 3.7.0 + paddlex 3.7.2 + paddlepaddle 3.3.1。
+# 注意（2026-11-15 DSW 实测教训）：paddleocr 3.x 不会自动拉 paddlepaddle，
+# 只装 paddleocr 会导致 PaddleOCR 构造时报 RuntimeError、锚点检出 0，
+# 必须显式装 CPU 版 paddlepaddle（约 130MB，检测用 CPU 足够）。
+# 另：paddle 3.3.1 的静态推理器与 paddlex 不兼容（NotImplementedError），
+# ocr.py 已改用 engine="paddle_dynamic" 绕过（见 ADAPTATION-PLAN.md 第 2 节），
+# 换 paddle 版本前先确认该绕过仍有效。
+paddleocr==3.7.0
+paddlex==3.7.2
+paddlepaddle==3.3.1
+
+# 图片与图表
+pillow
+opencv-python-headless
+matplotlib
+
+# 模型下载（首次启动从魔塔拉 Qwen2.5-VL-7B-Instruct 到持久盘）。
+modelscope

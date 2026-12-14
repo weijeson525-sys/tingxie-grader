@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+venv/
+data/
+*.db
+*.sqlite*
+*.xlsx
+*.jpg
+*.jpeg
+*.png
+*.log
+.env
+*.bak
+.monitor_state.json

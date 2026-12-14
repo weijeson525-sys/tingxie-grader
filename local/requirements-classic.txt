@@ -1,0 +1,9 @@
+# 经典 PaddleOCR PP-OCRv6 依赖（主引擎，逐字 OCR）。
+# 与 requirements.txt 分开：这一段装失败不阻塞应用本身（演示与 VL 引擎照常可用）。
+# paddlepaddle 3.3.1 有 macOS arm64 轮子（cp310-cp313，已验）；默认走 ONNX 引擎
+# （见 app/ocr_adapters.py：Paddle 原生 PIR 执行器在经典检测模型上必崩；
+#  另注意 paddleocr 3.7.0＋paddlepaddle 3.3.1 的 CPU 原生管线有崩溃报告，
+#  ONNX 路线避开该问题，实测已通）。
+paddleocr==3.7.0
+paddlepaddle==3.3.1
+onnxruntime
