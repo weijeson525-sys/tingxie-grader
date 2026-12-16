@@ -33,8 +33,24 @@ CONTRACTIONS = {
     "i've": "i have", "we've": "we have", "they've": "they have",
     "i'll": "i will", "you'll": "you will", "he'll": "he will",
     "she'll": "she will", "it'll": "it will", "we'll": "we will",
-    "they'll": "they will",
+    "they'll": "they will", "here's": "here is", "let's": "let us",
+    "i'd": "i would", "you'd": "you would", "he'd": "he would",
+    "she'd": "she would", "we'd": "we would", "they'd": "they would",
 }
+
+# 有歧义的缩写：'s 可为 is/has，'d 可为 would/had。固定展开会把
+# "he's gone"（=he has gone）误判；判分时按多义展开集合求交集，
+# normalize 本身仍取首义（供编辑距离等单值用途）。
+AMBIGUOUS_CONTRACTIONS = {
+    "he's": ("he is", "he has"), "she's": ("she is", "she has"),
+    "it's": ("it is", "it has"), "what's": ("what is", "what has"),
+    "that's": ("that is", "that has"), "there's": ("there is", "there has"),
+    "here's": ("here is", "here has"),
+    "i'd": ("i would", "i had"), "you'd": ("you would", "you had"),
+    "he'd": ("he would", "he had"), "she'd": ("she would", "she had"),
+    "we'd": ("we would", "we had"), "they'd": ("they would", "they had"),
+}
+
 
 _PLACEHOLDERS = ("...", "…", "--", "..")
 
@@ -74,12 +90,36 @@ def normalize(text):
     t = re.sub(r"\bsth\.?", "something", t)
     # 去除句末及残留标点（保留词内连字符与撇号）
     t = re.sub(r"[.,:;?!。；：、]+", " ", t)
-    # 展开缩写
+    # 展开缩写（有歧义者取首义；多义比对走 normalize_variants）
     words = t.split()
-    words = [CONTRACTIONS.get(w, w) for w in words]
+    words = [AMBIGUOUS_CONTRACTIONS[w][0]
+             if w in AMBIGUOUS_CONTRACTIONS
+             else CONTRACTIONS.get(w, w) for w in words]
     t = " ".join(words)
     t = re.sub(r"\s+", " ", t).strip()
     return t
+
+
+def normalize_variants(text):
+    """标准化变体集合：有歧义缩写按全部义项展开（上限 32 种组合）。"""
+    if text is None:
+        return set()
+    t = str(text).strip().lower().replace("’", "'")
+    t = re.sub(r"\([^)]*\)", " ", t)
+    for ph in _PLACEHOLDERS:
+        t = t.replace(ph, " ")
+    t = re.sub(r"\bsb\.?","someone", t)
+    t = re.sub(r"\bsth\.?","something", t)
+    t = re.sub(r"[.,:;?!。；：、]+", " ", t)
+    combos = [[]]
+    for w in t.split():
+        opts = AMBIGUOUS_CONTRACTIONS.get(w)
+        if opts:
+            combos = [c + [o] for c in combos for o in opts][:32]
+        else:
+            combos = [c + [CONTRACTIONS.get(w, w)] for c in combos]
+    return {re.sub(r"\s+", " ", " ".join(c)).strip()
+            for c in combos if c}
 
 
 def tokenize(text):
@@ -101,7 +141,8 @@ def grade_item(key, answer):
     if not ans_toks:
         return {"verdict": "wrong", "reason": "未作答",
                 "detail": {"key": key_toks, "answer": ans_toks}}
-    if key_toks == ans_toks:
+    if key_toks == ans_toks or (
+            normalize_variants(key) & normalize_variants(answer)):
         return {"verdict": "correct", "reason": "",
                 "detail": {"key": key_toks, "answer": ans_toks}}
     if len(key_toks) != len(ans_toks):

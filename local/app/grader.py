@@ -24,7 +24,7 @@ review_count / wrong_list），供新版 app/app.py（云端界面底版）调�
 
 import re
 
-from .grading import grade_item, levenshtein, normalize
+from .grading import grade_item, levenshtein, normalize, normalize_variants
 
 # 云端 grader.edit_distance 的本地同名（roster/ocr 沿用此名）。
 edit_distance = levenshtein
@@ -45,9 +45,7 @@ def _norm_variants(variants):
     """把可接受变体清单标准化成集合。"""
     out = set()
     for v in variants or []:
-        nv = normalize(v)
-        if nv:
-            out.add(nv)
+        out |= normalize_variants(v)
     return out
 
 
@@ -66,7 +64,8 @@ def _precheck(written, standard, variants):
     s = normalize(s_raw)
     if not w:
         return {"score": 0.0, "verdict": "wrong", "reason": "未作答"}
-    if w == s or w in _norm_variants(variants):
+    if (normalize_variants(w_raw) & normalize_variants(s_raw)
+            or normalize_variants(w_raw) & _norm_variants(variants)):
         return {"score": None, "verdict": "correct", "reason": ""}
     return None
 

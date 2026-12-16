@@ -177,6 +177,13 @@ def match_student(name, student_no, roster):
     candidates = [{"name": s["name"], "student_no": s["student_no"],
                    "similarity": round(sc, 2)} for sc, s in top if sc > 0]
     best_score, best = top[0]
+    # 最高分并列或与次高分太接近（如拼音首字母同为 0.8 的两人）：
+    # 按列表顺序自动认人会记错成绩，必须进人工复核
+    if best_score >= ACCEPT_SIM and len(top) > 1 \
+            and top[1][0] >= best_score - 0.1:
+        return {"name": best["name"], "student_no": best["student_no"],
+                "confidence": "低", "needs_review": True,
+                "candidates": candidates}
     if best_score >= ACCEPT_SIM:
         return {"name": best["name"], "student_no": best["student_no"],
                 "confidence": "中", "needs_review": False, "candidates": candidates}

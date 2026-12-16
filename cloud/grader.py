@@ -69,6 +69,19 @@ CONTRACTIONS = {
     "they'd": "they would",
 }
 
+# 有歧义的缩写：'s 可为 is/has，'d 可为 would/had。固定展开会把
+# "he's gone"（=he has gone）误判；判分时按多义展开集合求交集，
+# normalize 本身仍取首义（供编辑距离等单值用途）。
+AMBIGUOUS_CONTRACTIONS = {
+    "he's": ("he is", "he has"), "she's": ("she is", "she has"),
+    "it's": ("it is", "it has"), "what's": ("what is", "what has"),
+    "that's": ("that is", "that has"), "there's": ("there is", "there has"),
+    "here's": ("here is", "here has"),
+    "i'd": ("i would", "i had"), "you'd": ("you would", "you had"),
+    "he'd": ("he would", "he had"), "she'd": ("she would", "she had"),
+    "we'd": ("we would", "we had"), "they'd": ("they would", "they had"),
+}
+
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _PLACEHOLDER_RE = re.compile(r"_{2,}|…{1,}|？{2,}|[×✗？]{1,}")
 _END_PUNCT_RE = re.compile(r"[.?!。？!]+$")
@@ -88,18 +101,54 @@ def normalize(text):
     s = s.replace("…", " ")
     s = re.sub(r"\.{2,}", " ", s)  # ASCII 省略号 ... 视为占位符去掉（与 … 同等处理；此前只处理了 …，导致 protect...from... 被判错）
     s = _END_PUNCT_RE.sub("", s)
-    words = s.split()
+    words = [w.strip(".") for w in s.split()]
+    words = [w for w in words if w]
+    return _expand_words(words)
+
+
+def _expand_words(words, ambiguous_index=0):
     out = []
     for w in words:
-        w = w.strip(".")
-        if not w:
-            continue
-        w = CONTRACTIONS.get(w, w)
+        if w in AMBIGUOUS_CONTRACTIONS:
+            w = AMBIGUOUS_CONTRACTIONS[w][ambiguous_index]
+        else:
+            w = CONTRACTIONS.get(w, w)
         w = WORD_EXPANSIONS.get(w, w)
         out.append(w)
-    s = " ".join(out)
-    s = re.sub(r"\s+", " ", s).strip()
-    return s
+    return re.sub(r"\s+", " ", " ".join(out)).strip()
+
+
+def normalize_variants(text):
+    """标准化变体集合：有歧义缩写按全部义项展开（上限 32 种组合）。"""
+    base = normalize(text)
+    if not base:
+        return set()
+    # 从原文重新取词，逐词生成义项组合
+    s = str(text).strip().lower().replace("’", "'").replace("‘", "'")
+    s = s.replace("…", " ")
+    s = re.sub(r"\.{2,}", " ", s)
+    s = _END_PUNCT_RE.sub("", s)
+    words = [w.strip(".") for w in s.split() if w.strip(".")]
+    combos = [[]]
+    for w in words:
+        opts = AMBIGUOUS_CONTRACTIONS.get(w)
+        if opts:
+            combos = [c + [o] for c in combos for o in opts][:32]
+        else:
+            combos = [c + [WORD_EXPANSIONS.get(
+                CONTRACTIONS.get(w, w), CONTRACTIONS.get(w, w))]
+                for c in combos]
+    return {re.sub(r"\s+", " ", " ".join(c)).strip() for c in combos}
+
+
+def _matches(written, standard, variants=None):
+    """学生答案与标准/可接受变体在多义展开下有交集即算对。"""
+    wv = normalize_variants(written)
+    if not wv:
+        return False
+    if wv & normalize_variants(standard):
+        return True
+    return bool(wv & _norm_variants(variants))
 
 
 def edit_distance(a, b):
@@ -134,9 +183,7 @@ def _norm_variants(variants):
     """把可接受变体清单标准化成集合。"""
     out = set()
     for v in variants or []:
-        nv = normalize(v)
-        if nv:
-            out.add(nv)
+        out |= normalize_variants(v)
     return out
 
 
@@ -158,7 +205,7 @@ def grade_word(written, standard, mode="loose_review", variants=None, points=1.0
     s = normalize(s_raw)
     if not w:
         return {"score": 0.0, "verdict": "wrong", "reason": "未作答"}
-    if w == s or w in _norm_variants(variants):
+    if _matches(w_raw, s_raw, variants):
         return {"score": float(points), "verdict": "correct", "reason": ""}
     d = edit_distance(w, s)
     if mode == "strict":
@@ -190,7 +237,7 @@ def grade_phrase(written, standard, mode="loose_review", partial_credit=False,
     s = normalize(s_raw)
     if not w:
         return {"score": 0.0, "verdict": "wrong", "reason": "未作答"}
-    if w == s or w in _norm_variants(variants):
+    if _matches(w_raw, s_raw, variants):
         return {"score": float(points), "verdict": "correct", "reason": ""}
     w_words = w.split()
     s_words = s.split()

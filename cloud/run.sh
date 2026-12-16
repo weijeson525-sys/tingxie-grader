@@ -153,4 +153,6 @@ cd "$SCRIPT_DIR"
 export GRADIO_PORT
 # 允许 Gradio 在成绩卡里显示 /mnt/workspace/data 下的裁剪图
 export GRADIO_ALLOWED_PATHS="$WORKSPACE/data"
-exec "$VENV/bin/python" -u app.py
+# 不用 exec：exec 会替换 bash，EXIT/INT/TERM trap 不再执行，
+# 后台 vLLM 无人清理。bash 等待子进程，退出后 trap 停 vLLM。
+"$VENV/bin/python" -u app.py

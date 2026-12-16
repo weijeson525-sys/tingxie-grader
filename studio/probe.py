@@ -16,6 +16,7 @@ torch 不是 2.13.x 时按探针结果调整 vllm 版本后再部署。
 import os
 import shutil
 import sys
+import tempfile
 
 
 def main():
@@ -52,14 +53,19 @@ def main():
         total, used, free = shutil.disk_usage(ws)
         print("workspace disk: total %.1f GB, free %.1f GB" % (
             total / 1024 ** 3, free / 1024 ** 3))
-        probe_path = os.path.join(ws, ".write_probe_tmp")
+        # 唯一临时文件：固定名会覆盖/删除同名已有文件
+        probe_path = None
         try:
-            with open(probe_path, "w") as f:
+            fd, probe_path = tempfile.mkstemp(
+                dir=ws, prefix=".write_probe_")
+            with os.fdopen(fd, "w") as f:
                 f.write("ok")
-            os.remove(probe_path)
             print("workspace writable: yes")
         except Exception as e:
             print("workspace writable: NO (%s)" % e)
+        finally:
+            if probe_path and os.path.exists(probe_path):
+                os.remove(probe_path)
 
 
 if __name__ == "__main__":

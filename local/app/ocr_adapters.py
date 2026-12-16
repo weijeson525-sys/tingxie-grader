@@ -150,6 +150,10 @@ class PaddleOCRVLAdapter:
         proc = subprocess.run(cmd, input="/exit\n", capture_output=True,
                               text=True, timeout=self.timeout)
         self.last_raw = proc.stdout
+        if proc.returncode != 0:
+            raise RuntimeError(
+                "llama-cli 识别失败（exit %d）：%s"
+                % (proc.returncode, (proc.stderr or "").strip()[-500:]))
         return parse_paddle_text(proc.stdout)
 
 

@@ -129,6 +129,13 @@ def assign_sections(standards, word_range, phrase_range):
             errors.append("%s题型：起始题号 %d 大于结束题号 %d" % (name, start, end))
             continue
         sections.append({"name": name, "kind": kind, "start": start, "end": end})
+    if len(ranges) == 2 and not errors:
+        (_n1, _k1, (_s1, _e1)), (_n2, _k2, (_s2, _e2)) = ranges
+        if _s1 <= _e2 and _s2 <= _e1:
+            errors.append(
+                "单词题号范围 %d-%d 与词组题号范围 %d-%d 重叠，"
+                "重叠题号无法确定题型，请改成不重叠的范围"
+                % (_s1, _e1, _s2, _e2))
     if errors:
         return [], [], errors
     for s in standards:

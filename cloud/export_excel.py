@@ -42,6 +42,20 @@ BANDS = [
 ]
 
 
+def _safe_cell(value):
+    """防 Excel 公式注入：以 = + - @（或空白后跟这些）开头的文本
+    前置单引号，导出后只作文字显示、不被 Excel 当公式计算。"""
+    if isinstance(value, str):
+        stripped = value.lstrip(" \t\r\n")
+        if stripped[:1] in ("=", "+", "-", "@"):
+            return "'" + value
+    return value
+
+
+def _append(ws, row):
+    ws.append([_safe_cell(v) for v in row])
+
+
 def sanitize_filename(name):
     """去掉文件名里的非法字符。"""
     return re.sub(r'[\\/:*?"<>|]', "_", str(name)).strip() or "成绩表"
@@ -110,7 +124,7 @@ def export_quiz_excel(quiz, results, out_dir):
     ws1.title = "成绩排名"
     headers = ["排名", "姓名", "学号"] + ["%s分" % s for s in sections] + \
         ["总分", "正确率", "错题数", "错题清单"]
-    ws1.append(headers)
+    _append(ws1, headers)
     for rank, res in enumerate(results, start=1):
         sec_scores = res["section_scores"]
         wrong = [it for it in res["items"] if it["score"] < it["full"]]
@@ -122,7 +136,7 @@ def export_quiz_excel(quiz, results, out_dir):
         row += [sec_scores.get(s, 0) for s in sections]
         row += [res["total"], "%.1f%%" % (res["accuracy"] * 100),
                 len(wrong), wrong_text]
-        ws1.append(row)
+        _append(ws1, row)
     ncols1 = len(headers)
     nrows1 = len(results) + 1
     _style_header_row(ws1, ncols1)
@@ -151,7 +165,7 @@ def export_quiz_excel(quiz, results, out_dir):
     # ---------- 表二：逐题矩阵 ----------
     ws2 = wb.create_sheet("逐题矩阵")
     qnums = [int(a["num"]) for a in answers]
-    ws2.append(["姓名", "学号"] + ["第%d题" % n for n in qnums] + ["总分"])
+    _append(ws2, ["姓名", "学号"] + ["第%d题" % n for n in qnums] + ["总分"])
     for res in results:
         item_by_num = {it["qnum"]: it for it in res["items"]}
         row = [res["name"], res["student_no"]]
@@ -166,7 +180,7 @@ def export_quiz_excel(quiz, results, out_dir):
             else:
                 row.append("✗")
         row.append(res["total"])
-        ws2.append(row)
+        _append(ws2, row)
     # 底行：每题全班正确率
     rate_row = ["每题正确率", ""]
     for n in qnums:
@@ -178,7 +192,7 @@ def export_quiz_excel(quiz, results, out_dir):
         rate = (sum(scores) / len(scores)) if scores else 0.0
         rate_row.append("%.0f%%" % (rate * 100))
     rate_row.append("")
-    ws2.append(rate_row)
+    _append(ws2, rate_row)
     ncols2 = len(qnums) + 3
     nrows2 = len(results) + 2
     _style_header_row(ws2, ncols2)
@@ -219,12 +233,12 @@ def export_quiz_excel(quiz, results, out_dir):
         ("优秀率（≥90%）", "%.1f%%" % exc_rate),
         ("标准差", round(std, 2)),
     ]
-    ws3.append(["指标", "数值"])
+    _append(ws3, ["指标", "数值"])
     for k, v in info:
-        ws3.append([k, v])
-    ws3.append(["分数段", "人数"])
+        _append(ws3, [k, v])
+    _append(ws3, ["分数段", "人数"])
     for label, _, _ in BANDS:
-        ws3.append([label, band_counts[label]])
+        _append(ws3, [label, band_counts[label]])
     nrows3 = ws3.max_row
     _style_header_row(ws3, 2)
     _style_range(ws3, 2, nrows3, 2)
@@ -251,10 +265,10 @@ def export_history_excel(rows, out_path):
     wb = Workbook()
     ws = wb.active
     ws.title = "历史成绩"
-    ws.append(["日期", "测验", "班级", "姓名", "学号", "总分", "满分", "正确率", "错题数"])
+    _append(ws, ["日期", "测验", "班级", "姓名", "学号", "总分", "满分", "正确率", "错题数"])
     for r in rows:
         date_str = datetime.fromtimestamp(r["created_at"]).strftime("%Y-%m-%d")
-        ws.append([date_str, r["title"], r["class_name"], r["name"], r["student_no"],
+        _append(ws, [date_str, r["title"], r["class_name"], r["name"], r["student_no"],
                    r["total"], r["full"], "%.1f%%" % (r["accuracy"] * 100),
                    r["wrong_count"]])
     nrows = len(rows) + 1
